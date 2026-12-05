@@ -32,11 +32,13 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
+  // Keep these keys stable so saved photo details remain readable across launches.
   static const _kImage = 'image_path';
   static const _kLat = 'latitude';
   static const _kLng = 'longitude';
   static const _kTime = 'captured_at';
 
+  // These values drive both the preview and the metadata shown on screen.
   String? _imagePath;
   double? _lat;
   double? _lng;
@@ -54,9 +56,10 @@ class _HomePageState extends State<HomePage> {
   Future<void> _loadCache() async {
     final prefs = await SharedPreferences.getInstance();
     final path = prefs.getString(_kImage);
+    // The preference lookup is asynchronous, so the page may have been disposed.
     if (!mounted) return;
     setState(() {
-      // Only show the photo if the file still exists on disk
+      // Preferences can outlive the file, so discard stale image paths.
       _imagePath = (path != null && File(path).existsSync()) ? path : null;
       _lat = prefs.getDouble(_kLat);
       _lng = prefs.getDouble(_kLng);
@@ -67,6 +70,7 @@ class _HomePageState extends State<HomePage> {
   Future<void> _clear() async {
     final prefs = await SharedPreferences.getInstance();
     final path = prefs.getString(_kImage);
+    // The saved image is app-owned; remove it along with its cached metadata.
     if (path != null) {
       final f = File(path);
       if (f.existsSync()) await f.delete();
@@ -76,6 +80,7 @@ class _HomePageState extends State<HomePage> {
     await prefs.remove(_kLng);
     await prefs.remove(_kTime);
     if (!mounted) return;
+    // Keep the visible state in sync with the data removed from storage.
     setState(() {
       _imagePath = null;
       _lat = null;
@@ -88,6 +93,7 @@ class _HomePageState extends State<HomePage> {
 
   void _toast(String msg, {bool settings = false}) {
     if (!mounted) return;
+    // Replace any earlier notice so the latest permission or GPS result is visible.
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(
@@ -100,6 +106,7 @@ class _HomePageState extends State<HomePage> {
 
   /// Returns null (instead of crashing) if location can't be obtained.
   Future<Position?> _getPosition() async {
+    // Location is optional: keep the photo workflow available without GPS.
     if (!await Geolocator.isLocationServiceEnabled()) {
       _toast('Location services are off. Photo saved without GPS tag.');
       return null;
@@ -110,6 +117,7 @@ class _HomePageState extends State<HomePage> {
       perm = await Geolocator.requestPermission();
     }
 
+    // A denied GPS request should not prevent saving the photo itself.
     if (perm == LocationPermission.denied) {
       _toast('Location permission denied. Photo saved without GPS tag.');
       return null;
@@ -128,16 +136,18 @@ class _HomePageState extends State<HomePage> {
         ),
       );
     } catch (_) {
+      // Location lookup can time out or fail even after permission is granted.
       _toast('Could not get a GPS fix. Photo saved without GPS tag.');
       return null;
     }
   }
 
   Future<void> _capture() async {
+    // Prevent overlapping picker and location requests.
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      // 1. Camera permission
+      // Camera access is required, unlike location access.
       final cam = await Permission.camera.request();
       if (cam.isPermanentlyDenied) {
         _toast('Camera permission permanently denied. Enable it in settings.',
@@ -149,21 +159,21 @@ class _HomePageState extends State<HomePage> {
         return;
       }
 
-      // 2. Take photo
+      // A null result means the user closed the camera without taking a photo.
       final shot = await ImagePicker()
           .pickImage(source: ImageSource.camera, imageQuality: 80);
       if (shot == null) return; // user cancelled
 
-      // 3. Copy to permanent storage (picker path is temporary)
+      // Keep a durable copy because the picker may clean up its temporary file.
       final dir = await getApplicationDocumentsDirectory();
       final saved = await File(shot.path).copy(
         p.join(dir.path, 'photo_${DateTime.now().millisecondsSinceEpoch}.jpg'),
       );
 
-      // 4. Get GPS (may be null if denied)
+      // Retrieve GPS after capture so a location failure does not lose the photo.
       final pos = await _getPosition();
 
-      // 5. Cache locally BEFORE any cloud step
+      // Persist the complete result locally so it is available after app restarts.
       final now = DateTime.now().toIso8601String();
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_kImage, saved.path);
@@ -172,6 +182,7 @@ class _HomePageState extends State<HomePage> {
         await prefs.setDouble(_kLat, pos.latitude);
         await prefs.setDouble(_kLng, pos.longitude);
       } else {
+        // Avoid showing coordinates left over from an earlier photo.
         await prefs.remove(_kLat);
         await prefs.remove(_kLng);
       }
@@ -184,6 +195,7 @@ class _HomePageState extends State<HomePage> {
         _capturedAt = now;
       });
     } finally {
+      // Also re-enable the button after cancellation or an error.
       if (mounted) setState(() => _busy = false);
     }
   }
@@ -192,6 +204,7 @@ class _HomePageState extends State<HomePage> {
 
   String _formatTime(String? iso) {
     if (iso == null) return '—';
+    // Store timestamps consistently, but display them in the device's timezone.
     return DateTime.parse(iso).toLocal().toString().split('.').first;
   }
 
@@ -217,6 +230,7 @@ class _HomePageState extends State<HomePage> {
                 ),
                 child: AspectRatio(
                   aspectRatio: 4 / 3,
+                  // Show a placeholder until a saved photo is available.
                   child: _imagePath == null
                       ? Column(
                           mainAxisAlignment: MainAxisAlignment.center,
@@ -236,7 +250,7 @@ class _HomePageState extends State<HomePage> {
               ),
               const SizedBox(height: 16),
 
-              // Coordinates
+              // Keep both coordinates aligned in a compact, equal-width row.
               Row(
                 children: [
                   Expanded(
@@ -262,6 +276,7 @@ class _HomePageState extends State<HomePage> {
                 label: 'Captured',
                 value: _formatTime(_capturedAt),
               ),
+              // GPS may be unavailable even when the photo was saved successfully.
               if (_imagePath != null && _lat == null)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
@@ -274,6 +289,7 @@ class _HomePageState extends State<HomePage> {
 
               // Buttons
               FilledButton.icon(
+                // Disable repeated capture requests while the current one is running.
                 onPressed: _busy ? null : _capture,
                 icon: _busy
                     ? const SizedBox(
@@ -312,6 +328,7 @@ class _InfoTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    // A shared tile keeps coordinate and capture-time metadata visually consistent.
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
