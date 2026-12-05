@@ -19,6 +19,11 @@ class MyApp extends StatelessWidget {
       title: 'GeoImage',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(colorSchemeSeed: Colors.teal, useMaterial3: true),
+      darkTheme: ThemeData(
+        colorSchemeSeed: Colors.teal,
+        brightness: Brightness.dark,
+        useMaterial3: true,
+      ),
       home: const HomePage(),
     );
   }
@@ -96,12 +101,14 @@ class _HomePageState extends State<HomePage> {
     // Replace any earlier notice so the latest permission or GPS result is visible.
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(
-        content: Text(msg),
-        action: settings
-            ? SnackBarAction(label: 'SETTINGS', onPressed: openAppSettings)
-            : null,
-      ));
+      ..showSnackBar(
+        SnackBar(
+          content: Text(msg),
+          action: settings
+              ? SnackBarAction(label: 'SETTINGS', onPressed: openAppSettings)
+              : null,
+        ),
+      );
   }
 
   /// Returns null (instead of crashing) if location can't be obtained.
@@ -113,6 +120,8 @@ class _HomePageState extends State<HomePage> {
     }
 
     var perm = await Geolocator.checkPermission();
+
+    // Request permission if it is denied, but don't crash if the user refuses.
     if (perm == LocationPermission.denied) {
       perm = await Geolocator.requestPermission();
     }
@@ -123,8 +132,10 @@ class _HomePageState extends State<HomePage> {
       return null;
     }
     if (perm == LocationPermission.deniedForever) {
-      _toast('Location permanently denied. Enable it in settings.',
-          settings: true);
+      _toast(
+        'Location permanently denied. Enable it in settings.',
+        settings: true,
+      );
       return null;
     }
 
@@ -150,8 +161,10 @@ class _HomePageState extends State<HomePage> {
       // Camera access is required, unlike location access.
       final cam = await Permission.camera.request();
       if (cam.isPermanentlyDenied) {
-        _toast('Camera permission permanently denied. Enable it in settings.',
-            settings: true);
+        _toast(
+          'Camera permission permanently denied. Enable it in settings.',
+          settings: true,
+        );
         return;
       }
       if (!cam.isGranted) {
@@ -160,8 +173,10 @@ class _HomePageState extends State<HomePage> {
       }
 
       // A null result means the user closed the camera without taking a photo.
-      final shot = await ImagePicker()
-          .pickImage(source: ImageSource.camera, imageQuality: 80);
+      final shot = await ImagePicker().pickImage(
+        source: ImageSource.camera,
+        imageQuality: 80,
+      );
       if (shot == null) return; // user cancelled
 
       // Keep a durable copy because the picker may clean up its temporary file.
@@ -208,6 +223,115 @@ class _HomePageState extends State<HomePage> {
     return DateTime.parse(iso).toLocal().toString().split('.').first;
   }
 
+  Widget _photoCard(ColorScheme cs) {
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: cs.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: cs.outlineVariant),
+      ),
+      child: AspectRatio(
+        aspectRatio: 4 / 3,
+        child: _imagePath == null
+            ? Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    Icons.photo_camera_outlined,
+                    size: 56,
+                    color: cs.outline,
+                  ),
+                  const SizedBox(height: 8),
+                  const Text('No photo yet'),
+                ],
+              )
+            : Image.file(
+                File(_imagePath!),
+                key: ValueKey(_imagePath),
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => Center(
+                  child: Icon(
+                    Icons.broken_image_outlined,
+                    size: 56,
+                    color: cs.outline,
+                  ),
+                ),
+              ),
+      ),
+    );
+  }
+
+  Widget _details(ColorScheme cs) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: _InfoTile(
+                icon: Icons.my_location,
+                label: 'Latitude',
+                value: _lat?.toStringAsFixed(6) ?? '—',
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _InfoTile(
+                icon: Icons.explore_outlined,
+                label: 'Longitude',
+                value: _lng?.toStringAsFixed(6) ?? '—',
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        _InfoTile(
+          icon: Icons.access_time,
+          label: 'Captured',
+          value: _formatTime(_capturedAt),
+        ),
+        if (_imagePath != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Row(
+              children: [
+                Icon(Icons.check_circle, size: 18, color: cs.primary),
+                const SizedBox(width: 6),
+                const Expanded(child: Text('Saved locally on this device')),
+              ],
+            ),
+          ),
+        if (_imagePath != null && _lat == null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              'No GPS tag (location unavailable or denied)',
+              style: TextStyle(color: cs.error),
+            ),
+          ),
+        const SizedBox(height: 24),
+        FilledButton.icon(
+          onPressed: _busy ? null : _capture,
+          icon: _busy
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.add_a_photo),
+          label: Text(_busy ? 'Working…' : 'Take photo & tag location'),
+        ),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          onPressed: (_imagePath == null || _busy) ? null : _clear,
+          icon: const Icon(Icons.delete_outline),
+          label: const Text('Clear saved data'),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
@@ -215,99 +339,35 @@ class _HomePageState extends State<HomePage> {
     return Scaffold(
       appBar: AppBar(title: const Text('GeoImage'), centerTitle: true),
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Photo preview
-              Container(
-                clipBehavior: Clip.antiAlias,
-                decoration: BoxDecoration(
-                  color: cs.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: cs.outlineVariant),
-                ),
-                child: AspectRatio(
-                  aspectRatio: 4 / 3,
-                  // Show a placeholder until a saved photo is available.
-                  child: _imagePath == null
-                      ? Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final wide = constraints.maxWidth >= 700;
+            return SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 900),
+                  child: wide
+                      ? Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Icon(Icons.photo_camera_outlined,
-                                size: 56, color: cs.outline),
-                            const SizedBox(height: 8),
-                            const Text('No photo yet'),
+                            Expanded(flex: 5, child: _photoCard(cs)),
+                            const SizedBox(width: 24),
+                            Expanded(flex: 4, child: _details(cs)),
                           ],
                         )
-                      : Image.file(
-                          File(_imagePath!),
-                          key: ValueKey(_imagePath),
-                          fit: BoxFit.cover,
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _photoCard(cs),
+                            const SizedBox(height: 16),
+                            _details(cs),
+                          ],
                         ),
                 ),
               ),
-              const SizedBox(height: 16),
-
-              // Keep both coordinates aligned in a compact, equal-width row.
-              Row(
-                children: [
-                  Expanded(
-                    child: _InfoTile(
-                      icon: Icons.my_location,
-                      label: 'Latitude',
-                      value: _lat?.toStringAsFixed(6) ?? '—',
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _InfoTile(
-                      icon: Icons.explore_outlined,
-                      label: 'Longitude',
-                      value: _lng?.toStringAsFixed(6) ?? '—',
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              _InfoTile(
-                icon: Icons.access_time,
-                label: 'Captured',
-                value: _formatTime(_capturedAt),
-              ),
-              // GPS may be unavailable even when the photo was saved successfully.
-              if (_imagePath != null && _lat == null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Text(
-                    'No GPS tag (location unavailable or denied)',
-                    style: TextStyle(color: cs.error),
-                  ),
-                ),
-              const SizedBox(height: 24),
-
-              // Buttons
-              FilledButton.icon(
-                // Disable repeated capture requests while the current one is running.
-                onPressed: _busy ? null : _capture,
-                icon: _busy
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.add_a_photo),
-                label: Text(_busy ? 'Working…' : 'Take photo & tag location'),
-              ),
-              const SizedBox(height: 8),
-              OutlinedButton.icon(
-                onPressed: (_imagePath == null || _busy) ? null : _clear,
-                icon: const Icon(Icons.delete_outline),
-                label: const Text('Clear saved data'),
-              ),
-            ],
-          ),
+            );
+          },
         ),
       ),
     );
@@ -344,8 +404,20 @@ class _InfoTile extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(label, style: Theme.of(context).textTheme.labelSmall),
-                Text(value, overflow: TextOverflow.ellipsis),
+                Text(
+                  label,
+                  style: Theme.of(context).textTheme.labelSmall
+                      ?.copyWith(color: cs.onSurfaceVariant),
+                ),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    value,
+                    style: Theme.of(context).textTheme.titleMedium
+                        ?.copyWith(fontWeight: FontWeight.w600),
+                  ),
+                ),
               ],
             ),
           ),
