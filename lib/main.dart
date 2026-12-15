@@ -17,6 +17,7 @@ import 'firebase_options.dart';
 import 'login_page.dart';
 
 Future<void> main() async {
+  // Flutter plugins need an initialized binding before Firebase can be configured.
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   runApp(const MyApp());
@@ -37,6 +38,7 @@ class MyApp extends StatelessWidget {
         useMaterial3: true,
       ),
       home: StreamBuilder<User?>(
+        // Keep the entry screen in sync with sign-in and sign-out events.
         stream: FirebaseAuth.instance.authStateChanges(),
         builder: (_, snap) =>
             snap.hasData ? const HomePage() : const LoginPage(),
@@ -226,6 +228,7 @@ class _HomePageState extends State<HomePage> {
         _capturedAt = now;
         
         try {
+          // Store each user's photos under their own Firestore and Storage paths.
           final uid = FirebaseAuth.instance.currentUser!.uid;
           final doc = FirebaseFirestore.instance
               .collection('users')
@@ -234,6 +237,7 @@ class _HomePageState extends State<HomePage> {
               .doc();
           final ref = FirebaseStorage.instance.ref('users/$uid/photos/${doc.id}.jpg');
           await ref.putFile(saved).timeout(const Duration(seconds: 20));
+          // Firestore keeps searchable metadata and the URL for the uploaded image.
           await doc.set({
             'imageUrl': await ref.getDownloadURL(),
             'storagePath': ref.fullPath,
@@ -244,6 +248,7 @@ class _HomePageState extends State<HomePage> {
           });
           _toast('Uploaded to cloud');
         } catch (_) {
+          // Local saving already completed, so an upload error does not discard the photo.
           _toast('Saved locally, but upload failed. Check your connection.');
         }
       });
@@ -288,6 +293,7 @@ class _HomePageState extends State<HomePage> {
                 File(_imagePath!),
                 key: ValueKey(_imagePath),
                 fit: BoxFit.cover,
+                // Show a neutral fallback if a cached path points to an unreadable file.
                 errorBuilder: (_, __, ___) => Center(
                   child: Icon(
                     Icons.broken_image_outlined,
@@ -336,6 +342,7 @@ class _HomePageState extends State<HomePage> {
               children: [
                 Icon(Icons.check_circle, size: 18, color: cs.primary),
                 const SizedBox(width: 6),
+                // This confirms device storage only; cloud upload may still fail.
                 const Expanded(child: Text('Saved locally on this device')),
               ],
             ),
@@ -350,6 +357,7 @@ class _HomePageState extends State<HomePage> {
           ),
         const SizedBox(height: 24),
         FilledButton.icon(
+          // Disable capture while the camera/location workflow is in progress.
           onPressed: _busy ? null : _capture,
           icon: _busy
               ? const SizedBox(
@@ -362,6 +370,7 @@ class _HomePageState extends State<HomePage> {
         ),
         const SizedBox(height: 8),
         OutlinedButton.icon(
+          // Keep the clear action unavailable when there is nothing to remove.
           onPressed: (_imagePath == null || _busy) ? null : _clear,
           icon: const Icon(Icons.delete_outline),
           label: const Text('Clear saved data'),
@@ -379,11 +388,13 @@ class _HomePageState extends State<HomePage> {
         title: const Text('GeoImage'),
         actions: [
           IconButton(
+            // Open the feed without replacing the current capture screen.
             onPressed: () => Navigator.push(
             context, MaterialPageRoute(builder: (_) => const FeedPage())),
             icon: const Icon(Icons.photo_library),
           ),
           IconButton(
+            // Firebase's auth-state stream then redirects to the login screen.
             onPressed: FirebaseAuth.instance.signOut,
             icon: const Icon(Icons.logout),
           ),
@@ -394,6 +405,7 @@ class _HomePageState extends State<HomePage> {
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) {
+            // Use side-by-side content on wider screens and a stacked layout on phones.
             final wide = constraints.maxWidth >= 700;
             return SingleChildScrollView(
               padding: const EdgeInsets.all(16),
@@ -463,6 +475,7 @@ class _InfoTile extends StatelessWidget {
                       ?.copyWith(color: cs.onSurfaceVariant),
                 ),
                 FittedBox(
+                  // Scale long values down to fit instead of overflowing the tile.
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
                   child: Text(

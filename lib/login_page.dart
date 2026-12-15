@@ -9,15 +9,18 @@ class LoginPage extends StatefulWidget {
 }
 
 class _LoginPageState extends State<LoginPage> {
+  // Controllers let the submit handler read the values entered in each field.
   final _email = TextEditingController();
   final _pass = TextEditingController();
   bool _loading = false;
 
   Future<void> _submit(bool register) async {
+    // Prevent repeated auth requests while Firebase is processing this one.
     setState(() => _loading = true);
     try {
       final auth = FirebaseAuth.instance;
       if (register) {
+        // Remove accidental surrounding spaces from email, but preserve password input.
         await auth.createUserWithEmailAndPassword(
           email: _email.text.trim(),
           password: _pass.text,
@@ -29,11 +32,13 @@ class _LoginPageState extends State<LoginPage> {
         );
       }
     } on FirebaseAuthException catch (e) {
+      // Firebase provides user-facing details for common sign-in and registration errors.
       if (mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(e.message ?? 'Auth failed')));
       }
     }
+    // The page may have been closed while the authentication request was pending.
     if (mounted) setState(() => _loading = false);
   }
 
@@ -56,9 +61,11 @@ class _LoginPageState extends State<LoginPage> {
             TextField(
               controller: _pass,
               decoration: const InputDecoration(labelText: 'Password'),
+              // Hide the password while it is being entered.
               obscureText: true,
             ),
             const SizedBox(height: 24),
+            // Replace both actions with a progress indicator until auth completes.
             if (_loading)
               const Center(child: CircularProgressIndicator())
             else ...[

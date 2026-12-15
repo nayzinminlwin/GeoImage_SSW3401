@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 class FeedPage extends StatelessWidget {
   const FeedPage({super.key});
 
+  // Keep the feed scoped to the signed-in user rather than exposing every account's uploads.
   CollectionReference<Map<String, dynamic>> get _col => FirebaseFirestore
       .instance
       .collection('users')
@@ -17,6 +18,7 @@ class FeedPage extends StatelessWidget {
 
   Future<void> _edit(
       BuildContext context, DocumentSnapshot<Map<String, dynamic>> d) async {
+    // Pre-fill the dialog so the user can revise the existing caption.
     final c = TextEditingController(text: d['caption']);
     final text = await showDialog<String>(
       context: context,
@@ -30,8 +32,10 @@ class FeedPage extends StatelessWidget {
         ],
       ),
     );
+    // A null result means the dialog was dismissed without saving.
     if (text == null) return;
     try {
+      // Bound the wait so a stalled network request doesn't leave the action hanging.
       await d.reference
           .update({'caption': text}).timeout(const Duration(seconds: 10));
       if (context.mounted) _msg(context, 'Caption updated');
@@ -42,6 +46,7 @@ class FeedPage extends StatelessWidget {
 
   Future<void> _delete(
     BuildContext context, DocumentSnapshot<Map<String, dynamic>> d) async {
+  // Require confirmation because deleting the uploaded image cannot be undone.
   final ok = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
@@ -59,6 +64,7 @@ class FeedPage extends StatelessWidget {
   );
   if (ok != true) return;
   try {
+    // Remove the stored image and its Firestore metadata as one user action.
     await FirebaseStorage.instance
         .ref(d['storagePath'])
         .delete()
@@ -74,14 +80,17 @@ class FeedPage extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('My uploads')),
         body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+          // Listen for changes and keep the newest uploads at the top.
           stream: _col.orderBy('createdAt', descending: true).snapshots(),
           builder: (_, snap) {
+            // Show query failures directly instead of presenting an empty feed.
             if (snap.hasError) return Center(child: Text('Error: ${snap.error}'));
             if (!snap.hasData) {
               return const Center(child: CircularProgressIndicator());
             }
             final docs = snap.data!.docs;
             if (docs.isEmpty) return const Center(child: Text('No uploads yet'));
+            // Each Firestore document supplies the image, caption, coordinates, and actions.
             return ListView(
               children: [
                 for (final d in docs)
