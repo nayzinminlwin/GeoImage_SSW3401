@@ -9,6 +9,9 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_storage/firebase_storage.dart';
+import 'feed_page.dart';
 
 import 'firebase_options.dart';
 import 'login_page.dart';
@@ -216,11 +219,32 @@ class _HomePageState extends State<HomePage> {
       }
 
       if (!mounted) return;
-      setState(() {
+      setState(() async {
         _imagePath = saved.path;
         _lat = pos?.latitude;
         _lng = pos?.longitude;
         _capturedAt = now;
+        
+        try {
+          final uid = FirebaseAuth.instance.currentUser!.uid;
+          final doc = FirebaseFirestore.instance
+              .collection('users')
+              .doc(uid)
+              .collection('photos')
+              .doc();
+          final ref = FirebaseStorage.instance.ref('users/$uid/photos/${doc.id}.jpg');
+          await ref.putFile(saved).timeout(const Duration(seconds: 20));
+          await doc.set({
+            'imageUrl': await ref.getDownloadURL(),
+            'storagePath': ref.fullPath,
+            'caption': '',
+            'lat': pos?.latitude,
+            'lng': pos?.longitude,
+            'createdAt': FieldValue.serverTimestamp(),
+          });
+        } catch (_) {
+          _toast('Saved locally, but upload failed. Check your connection.');
+        }
       });
     } finally {
       // Also re-enable the button after cancellation or an error.
@@ -353,6 +377,11 @@ class _HomePageState extends State<HomePage> {
       appBar: AppBar(
         title: const Text('GeoImage'),
         actions: [
+          IconButton(
+            onPressed: () => Navigator.push(
+            context, MaterialPageRoute(builder: (_) => const FeedPage())),
+            icon: const Icon(Icons.photo_library),
+          ),
           IconButton(
             onPressed: FirebaseAuth.instance.signOut,
             icon: const Icon(Icons.logout),
