@@ -242,6 +242,7 @@ class _HomePageState extends State<HomePage> {
             'lng': pos?.longitude,
             'createdAt': FieldValue.serverTimestamp(),
           });
+          _toast('Uploaded to cloud');
         } catch (_) {
           _toast('Saved locally, but upload failed. Check your connection.');
         }

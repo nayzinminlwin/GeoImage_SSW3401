@@ -12,6 +12,9 @@ class FeedPage extends StatelessWidget {
       .doc(FirebaseAuth.instance.currentUser!.uid)
       .collection('photos');
 
+  void _msg(BuildContext c, String m) =>
+    ScaffoldMessenger.of(c).showSnackBar(SnackBar(content: Text(m)));
+
   Future<void> _edit(
       BuildContext context, DocumentSnapshot<Map<String, dynamic>> d) async {
     final c = TextEditingController(text: d['caption']);
@@ -27,13 +30,45 @@ class FeedPage extends StatelessWidget {
         ],
       ),
     );
-    if (text != null) await d.reference.update({'caption': text});
+    if (text == null) return;
+    try {
+      await d.reference
+          .update({'caption': text}).timeout(const Duration(seconds: 10));
+      if (context.mounted) _msg(context, 'Caption updated');
+    } catch (_) {
+      if (context.mounted) _msg(context, 'Update not confirmed. Check your connection.');
+    }
   }
 
-  Future<void> _delete(DocumentSnapshot<Map<String, dynamic>> d) async {
-    await FirebaseStorage.instance.ref(d['storagePath']).delete();
+  Future<void> _delete(
+    BuildContext context, DocumentSnapshot<Map<String, dynamic>> d) async {
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('Delete this photo?'),
+      content: const Text('This cannot be undone.'),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel')),
+        TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Delete')),
+      ],
+    ),
+  );
+  if (ok != true) return;
+  try {
+    await FirebaseStorage.instance
+        .ref(d['storagePath'])
+        .delete()
+        .timeout(const Duration(seconds: 10));
     await d.reference.delete();
+    if (context.mounted) _msg(context, 'Deleted');
+  } catch (_) {
+    if (context.mounted) _msg(context, 'Delete failed. Check your connection.');
   }
+}
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -63,7 +98,7 @@ class FeedPage extends StatelessWidget {
                             onPressed: () => _edit(context, d)),
                         IconButton(
                             icon: const Icon(Icons.delete),
-                            onPressed: () => _delete(d)),
+                            onPressed: () => _delete(context, d)),
                       ],
                     ),
                   ),
