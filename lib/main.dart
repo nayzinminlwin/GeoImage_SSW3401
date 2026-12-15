@@ -7,8 +7,17 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 
-void main() => runApp(const MyApp());
+import 'firebase_options.dart';
+import 'login_page.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  runApp(const MyApp());
+}
 
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
@@ -24,7 +33,11 @@ class MyApp extends StatelessWidget {
         brightness: Brightness.dark,
         useMaterial3: true,
       ),
-      home: const HomePage(),
+      home: StreamBuilder<User?>(
+        stream: FirebaseAuth.instance.authStateChanges(),
+        builder: (_, snap) =>
+            snap.hasData ? const HomePage() : const LoginPage(),
+      ),
     );
   }
 }
@@ -337,7 +350,17 @@ class _HomePageState extends State<HomePage> {
     final cs = Theme.of(context).colorScheme;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('GeoImage'), centerTitle: true),
+      appBar: AppBar(
+        title: const Text('GeoImage'),
+        actions: [
+          IconButton(
+            onPressed: FirebaseAuth.instance.signOut,
+            icon: const Icon(Icons.logout),
+          ),
+        ], 
+        centerTitle: true
+      ),
+      
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) {

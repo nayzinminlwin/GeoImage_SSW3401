@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "431314063100",
+    "project_id": "geoimage-ssw3401",
+    "storage_bucket": "geoimage-ssw3401.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:431314063100:android:bb24704347dc5644681179",
+        "android_client_info": {
+          "package_name": "upm.ssw3401.geoimage"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "431314063100-8ipajoqnn6d4rp9n26da9v95m7jkprmn.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDFuvLF7jkvqTTvW9CZCFc87k9aHJ3Qp0M"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "431314063100-8ipajoqnn6d4rp9n26da9v95m7jkprmn.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
